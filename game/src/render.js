@@ -3,7 +3,7 @@
 // drawing — no images, no network. The beds are the hero; the HUD carries the
 // season calendar, the sidebar the seed + harvest inventories, the toolbar the
 // tools, and a small gardener holding a watering can stands by the selected plot.
-import { CROPS, FIELD, FONT, GOAL_COINS, GRID, PALETTE, SEASONS, SEASON_LENGTH, SIDEBAR, TOOLBAR, WEATHERS } from './config.js';
+import { COMPOST_COST, CROPS, FIELD, FONT, GOAL_COINS, GRID, PALETTE, SEASONS, SEASON_LENGTH, SIDEBAR, TOOLBAR, WEATHERS } from './config.js';
 import { dayInSeason, seasonOf, sellPrice } from './world.js';
 
 export const SCREEN_TITLE = 'title';
@@ -15,10 +15,10 @@ export function seedRowRect(i) { return { x: 868, y: 104 + i * 48, w: 376, h: 44
 export function buyRect(i) { return { x: 1180, y: 110 + i * 48, w: 64, h: 32 }; }
 export function orderRect() { return { x: 868, y: 478, w: 376, h: 74 }; }
 export function toolRect(kind) {
-  const x = kind === 'water' ? 40 : kind === 'harvest' ? 148 : 256;
+  const x = kind === 'water' ? 40 : kind === 'harvest' ? 148 : kind === 'shovel' ? 256 : 364;
   return { x, y: 592, w: 100, h: 64 };
 }
-export function seedPacketRect(i) { return { x: 380 + i * 78, y: 588, w: 70, h: 84 }; }
+export function seedPacketRect(i) { return { x: 480 + i * 66, y: 588, w: 60, h: 84 }; }
 export function endDayRect() { return { x: 880, y: 592, w: 150, h: 64 }; }
 export function sellRect() { return { x: 1044, y: 592, w: 110, h: 64 }; }
 
@@ -34,7 +34,7 @@ export function hitTest(x, y, state) {
     const p = seedPacketRect(i);
     if (x >= p.x && x < p.x + p.w && y >= p.y && y < p.y + p.h) return { type: 'seed', crop: i };
   }
-  for (const kind of ['water', 'harvest', 'shovel']) {
+  for (const kind of ['water', 'harvest', 'shovel', 'compost']) {
     const r = toolRect(kind);
     if (x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h) return { type: 'tool', tool: kind };
   }
@@ -245,6 +245,13 @@ export function createRenderer(canvas) {
             context.beginPath(); context.arc(px + GRID.plotW - 14 - i * 14, py + 14, 5, 0, Math.PI * 2); context.fill();
           }
         }
+        if (plot.compost) {
+          // A composted bed shows a dark mound with a gold star: it will
+          // grow one extra step on its next watered night.
+          context.fillStyle = '#6d4c2f';
+          context.beginPath(); context.arc(px + GRID.plotW - 14, py + GRID.plotH - 14, 8, 0, Math.PI * 2); context.fill();
+          text('✦', px + GRID.plotW - 14, py + GRID.plotH - 10, 11, '#ffe9a8', 'center', true);
+        }
         if (mouse && mouse.inside && plotAtPoint(mouse.x, mouse.y) === idx) {
           context.strokeStyle = '#fff'; context.lineWidth = 3; roundRect(px, py, GRID.plotW, GRID.plotH, 6); context.stroke();
         }
@@ -335,6 +342,7 @@ export function createRenderer(canvas) {
       { kind: 'water', label: '💧 Water (W)', sub: 'soil stays damp' },
       { kind: 'harvest', label: '🧤 Harvest (H)', sub: 'pick ripe crops' },
       { kind: 'shovel', label: '⛏ Shovel (X)', sub: 'clear weeds' },
+      { kind: 'compost', label: '🌿 Compost (C)', sub: `${COMPOST_COST}c · double growth` },
     ];
     for (const tool of tools) {
       const r = toolRect(tool.kind);
@@ -352,9 +360,9 @@ export function createRenderer(canvas) {
       context.fillStyle = selected ? '#ffe9a8' : '#fff';
       roundRect(r.x, r.y, r.w, r.h, 8); context.fill();
       context.strokeStyle = selected ? '#f2b705' : PALETTE.panelEdge; context.lineWidth = selected ? 3 : 1.5; context.stroke();
-      context.fillStyle = crop.seed; context.beginPath(); context.arc(r.x + 35, r.y + 20, 10, 0, Math.PI * 2); context.fill();
-      text(crop.name.split(' ')[0], r.x + 35, r.y + 48, 11, PALETTE.text, 'center', true);
-      text(`×${state.seeds[i]} · ${i + 1}`, r.x + 35, r.y + 66, 11, PALETTE.muted, 'center');
+      context.fillStyle = crop.seed; context.beginPath(); context.arc(r.x + 30, r.y + 20, 10, 0, Math.PI * 2); context.fill();
+      text(crop.name.split(' ')[0], r.x + 30, r.y + 48, 11, PALETTE.text, 'center', true);
+      text(`×${state.seeds[i]} · ${i + 1}`, r.x + 30, r.y + 66, 11, PALETTE.muted, 'center');
     }
     const e = endDayRect();
     context.fillStyle = '#2e7d32'; roundRect(e.x, e.y, e.w, e.h, 8); context.fill();
@@ -365,7 +373,7 @@ export function createRenderer(canvas) {
     text('💰 Sell (S)', s.x + 55, s.y + 28, 16, '#fff', 'center', true);
     text('sell the basket', s.x + 55, s.y + 50, 11, '#ffe9a8', 'center');
     text(state.message, TOOLBAR.x + 12, TOOLBAR.y + TOOLBAR.h - 8, 14, PALETTE.text, 'left');
-    text('Click a plot to use the selected tool · 1-6 seeds · P pause · M sound', 880, TOOLBAR.y + TOOLBAR.h - 8, 12, PALETTE.muted, 'left');
+    text('Click a plot · 1-6 seeds · C compost · P pause · M sound', 880, TOOLBAR.y + TOOLBAR.h - 8, 12, PALETTE.muted, 'left');
   }
 
   function drawPanel(title, lines, prompt) {
@@ -393,6 +401,7 @@ export function createRenderer(canvas) {
       drawPanel('🌻 Sunpatch Garden', [
         'Plant seeds, water the beds, harvest ripe crops — and sell them.',
         'Water carries into tomorrow; rain waters for free. Weeds choke growth.',
+        'Compost (C) feeds a bed 8c for double growth on its next watered night.',
         'Seasons reward different crops: check the ★ in the seed list.',
         `Earn ${GOAL_COINS} coins by the end of Autumn (Day 30). Best: ${best} coins.`,
       ], 'Press Space or click to start');

@@ -40,6 +40,15 @@ function tendDay(world, opts) {
       const plot = state.plots[i];
       if (plot.crop !== -1 && plot.water === 0) { state.selected = { kind: 'water' }; world.applyTool(i); }
     }
+    // Feed the four slowest beds: compost doubles their next watered night.
+    state.energy = 99;
+    let fed = 0;
+    for (let i = 0; i < state.plots.length && fed < 4; i += 1) {
+      const plot = state.plots[i];
+      if (plot.crop !== -1 && !plot.compost && state.coins >= 8 + 15) {
+        state.selected = { kind: 'compost' }; world.applyTool(i); fed += 1;
+      }
+    }
   }
   state.energy = 24;
   state.selected = { kind: 'water' };
@@ -99,6 +108,8 @@ export function stageShot(name, world) {
     if (idx === 11) plot.progress = CROPS[crop].grow; // one ripe crop
   }
   state.plots[20].weed = true;
+  state.plots[4].compost = true;
+  state.plots[10].compost = true;
   state.seeds = [5, 3, 2, 2, 1, 1];
   state.basket = [2, 1, 0, 1, 0, 0];
   state.selected = { kind: 'water' };

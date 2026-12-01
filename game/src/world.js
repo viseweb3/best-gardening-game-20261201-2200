@@ -2,7 +2,7 @@
 // six crops on different schedules, water that carries between days, weeds, weather,
 // a market order, seed buying and basket selling. step() only advances animation
 // timers; days advance through endDay(). Nothing here allocates after createWorld.
-import { CROPS, ENERGY_PER_DAY, FINAL_DAY, GRID, SEASONS, SEASON_LENGTH, WEATHERS } from './config.js';
+import { COMPOST_COST, CROPS, ENERGY_PER_DAY, FINAL_DAY, GRID, SEASONS, SEASON_LENGTH, WEATHERS } from './config.js';
 
 export const EVENT_HARVEST = 1;
 export const EVENT_DAY = 2;
@@ -24,7 +24,7 @@ export function sellPrice(cropIndex, day) {
 export function createWorld(random) {
   const plots = [];
   for (let i = 0; i < GRID.cols * GRID.rows; i += 1) {
-    plots.push({ crop: -1, progress: 0, water: 0, weed: false, rich: false, flash: 0 });
+    plots.push({ crop: -1, progress: 0, water: 0, weed: false, rich: false, compost: false, flash: 0 });
   }
   const state = {
     plots, day: 1, coins: 40, energy: ENERGY_PER_DAY,
@@ -46,7 +46,7 @@ export function createWorld(random) {
   }
 
   function reset() {
-    for (const p of plots) { p.crop = -1; p.progress = 0; p.water = 0; p.weed = false; p.rich = false; p.flash = 0; }
+    for (const p of plots) { p.crop = -1; p.progress = 0; p.water = 0; p.weed = false; p.rich = false; p.compost = false; p.flash = 0; }
     state.day = 1; state.coins = 40; state.energy = ENERGY_PER_DAY;
     state.seeds = [4, 2, 0, 0, 0, 0]; state.basket = [0, 0, 0, 0, 0, 0];
     state.weather = 0; state.forecast = [0, 1, 2];
@@ -102,19 +102,27 @@ export function createWorld(random) {
       state.lastAction = 'water'; state.message = 'Watered — soil stays damp into tomorrow.';
       return state.message;
     }
+    if (sel.kind === 'compost') {
+      if (plot.crop === -1) { state.message = 'Compost feeds a planted bed — plant something first.'; return state.message; }
+      if (plot.compost) { state.message = 'This bed is already composted.'; return state.message; }
+      if (state.coins < COMPOST_COST) { state.message = `Not enough coins for compost (${COMPOST_COST}c).`; return state.message; }
+      state.coins -= COMPOST_COST; plot.compost = true; plot.flash = 1;
+      state.energy -= 1; state.lastAction = 'compost'; state.message = 'Composted — this bed grows double on its next watered night.';
+      return state.message;
+    }
     if (sel.kind === 'harvest') {
       if (plot.crop === -1) { state.message = 'Nothing to harvest here.'; return state.message; }
       if (plot.progress < CROPS[plot.crop].grow) { state.message = `${CROPS[plot.crop].name} is not ripe yet.`; return state.message; }
       const c = plot.crop;
       state.basket[c] += 1; state.harvested += 1;
-      plot.crop = -1; plot.progress = 0; plot.water = 0; plot.rich = true; plot.flash = 1;
+      plot.crop = -1; plot.progress = 0; plot.water = 0; plot.rich = true; plot.compost = false; plot.flash = 1;
       state.energy -= 1; state.lastAction = 'harvest'; state.message = `Harvested ${CROPS[c].name} — into the basket!`;
       return state.message;
     }
     if (sel.kind === 'shovel') {
       if (!plot.weed && plot.crop === -1) { state.message = 'Nothing to clear here.'; return state.message; }
       if (plot.weed) { plot.weed = false; state.weedsCleared += 1; }
-      else { plot.crop = -1; plot.progress = 0; plot.water = 0; }
+      else { plot.crop = -1; plot.progress = 0; plot.water = 0; plot.compost = false; }
       state.energy -= 1; state.lastAction = 'shovel'; state.message = 'Cleared.';
       return state.message;
     }
@@ -156,7 +164,12 @@ export function createWorld(random) {
     for (const plot of plots) {
       if (plot.crop !== -1) {
         if (plot.weed) { /* weeds choke growth */ }
-        else if (plot.water > 0) { plot.progress += 1; grew += 1; }
+        else if (plot.water > 0) {
+          plot.progress += 1; grew += 1;
+          // Compost is spent on the first watered night after spreading:
+          // one extra step of growth, then the bed is plain soil again.
+          if (plot.compost) { plot.progress += 1; grew += 1; plot.compost = false; }
+        }
         // Rich soil (just harvested) holds its water an extra day.
         if (plot.rich) plot.rich = false;
         else plot.water = Math.max(0, plot.water - 1);

@@ -82,6 +82,7 @@ function runGame() {
       world.applyTool(target.index);
       if (world.state.message !== before) {
         if (world.state.lastAction === 'plant') audio.plant();
+        else if (world.state.lastAction === 'compost') audio.plant();
         else if (world.state.lastAction === 'water') audio.water();
         else if (world.state.lastAction === 'harvest') audio.harvest();
         else audio.error();

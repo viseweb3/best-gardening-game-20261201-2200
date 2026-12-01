@@ -28,6 +28,7 @@ export function createInput(target, onKey) {
     else if (event.code === 'KeyW') { if (!event.repeat && onKey) onKey({ type: 'tool', tool: 'water' }); }
     else if (event.code === 'KeyH') { if (!event.repeat && onKey) onKey({ type: 'tool', tool: 'harvest' }); }
     else if (event.code === 'KeyX') { if (!event.repeat && onKey) onKey({ type: 'tool', tool: 'shovel' }); }
+    else if (event.code === 'KeyC') { if (!event.repeat && onKey) onKey({ type: 'tool', tool: 'compost' }); }
     else return;
     event.preventDefault();
   });

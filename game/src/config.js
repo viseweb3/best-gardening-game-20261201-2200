@@ -28,6 +28,11 @@ export const GOAL_COINS = 1000;
 
 export const ENERGY_PER_DAY = 24;
 
+// Compost: spread on a planted bed for 8 coins; that bed grows one extra
+// step on its next watered night, then the compost is spent. It is the
+// spend-coins-to-save-days choice: a slow crop can still make its season.
+export const COMPOST_COST = 8;
+
 // Crops: grow = days to maturity, cost = seed price, sell = base harvest price.
 // Fav season pays +50% (the season's calendar shows which crops the season rewards).
 export const CROPS = [
