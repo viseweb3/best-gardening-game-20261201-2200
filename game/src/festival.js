@@ -174,3 +174,55 @@ export function festivalStatusLine(state) {
   const remaining = (state.festivalOrders || []).filter((o) => !o.filled).length;
   return state.activeFestival.name + ' today! ' + remaining + ' special order(s) left.';
 }
+
+export function nextFestivalAfter(season, day) {
+  const order = ['Spring', 'Summer', 'Autumn'];
+  const seasonIndex = order.indexOf(season);
+  for (const festival of FESTIVALS) {
+    const festivalSeasonIndex = order.indexOf(festival.season);
+    if (festivalSeasonIndex > seasonIndex) return festival;
+    if (festivalSeasonIndex === seasonIndex && festival.day > day) return festival;
+  }
+  return null;
+}
+
+export function daysUntilFestival(season, day) {
+  const upcoming = nextFestivalAfter(season, day);
+  if (!upcoming) return -1;
+  const order = ['Spring', 'Summer', 'Autumn'];
+  const seasonIndex = order.indexOf(season);
+  const festivalSeasonIndex = order.indexOf(upcoming.season);
+  return (festivalSeasonIndex - seasonIndex) * 10 + (upcoming.day - day);
+}
+
+export function festivalBannerText(state) {
+  if (state.activeFestival) return festivalStatusLine(state);
+  const seasonName = state.seasonName || 'Spring';
+  const upcoming = nextFestivalAfter(seasonName, state.day || 1);
+  if (!upcoming) return 'No more festivals this year — make the most of Autumn!';
+  const daysLeft = daysUntilFestival(seasonName, state.day || 1);
+  return upcoming.name + ' in ' + daysLeft + ' day' + (daysLeft === 1 ? '' : 's') + ' — stock up on ' + upcoming.orders[0].crop + '!';
+}
+
+export function festivalShopDiscount(festival) {
+  if (!festival) return 0;
+  return Math.min(50, festival.bonusPercent);
+}
+
+export function discountedSeedPrice(basePrice, festival) {
+  const discount = festivalShopDiscount(festival);
+  if (discount <= 0) return basePrice;
+  return Math.max(1, Math.round(basePrice * (100 - discount) / 100));
+}
+
+export function clearFestivalVisuals(state) {
+  if (!state) return;
+  state.festivalFireworks = [];
+  state.festivalConfetti = [];
+}
+
+export function festivalOrderProgress(state) {
+  const orders = state.festivalOrders || [];
+  const filled = orders.filter((order) => order.filled).length;
+  return { filled, total: orders.length, complete: orders.length > 0 && filled === orders.length };
+}

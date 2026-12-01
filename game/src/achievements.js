@@ -168,3 +168,61 @@ export function nextAchievementHint(achievementState, stats) {
   }
   return 'All achievements unlocked — you are a true Master Gardener!';
 }
+
+export function achievementProgress(achievementState, stats) {
+  const progress = [];
+  for (const achievement of ACHIEVEMENTS) {
+    const done = isUnlocked(achievementState, achievement.id);
+    progress.push({
+      id: achievement.id,
+      name: achievement.name,
+      description: achievement.description,
+      bonus: achievement.bonus,
+      done,
+      progressText: done ? 'Done!' : progressHint(achievement.id, stats),
+    });
+  }
+  return progress;
+}
+
+export function progressHint(id, stats) {
+  if (id === 'first-harvest') return (stats.totalHarvested || 0) + '/1 harvested';
+  if (id === 'hundred-coins') return Math.min(stats.coins || 0, 100) + '/100 coins';
+  if (id === 'ten-beds-planted') return Math.min(stats.bedsPlanted || 0, 10) + '/10 beds';
+  if (id === 'all-crops') return (stats.cropsHarvested ? stats.cropsHarvested.size : 0) + '/6 crop types';
+  if (id === 'fifty-harvests') return Math.min(stats.totalHarvested || 0, 50) + '/50 harvested';
+  if (id === 'weed-warrior') return Math.min(stats.weedsPulled || 0, 20) + '/20 weeds';
+  if (id === 'rain-dancer') return Math.min(stats.rainWatered || 0, 10) + '/10 rain-watered';
+  if (id === 'compost-friend') return Math.min(stats.compostUsed || 0, 5) + '/5 composted';
+  return '';
+}
+
+export function recordDayPlayed(state) {
+  state.daysPlayed = (state.daysPlayed || 0) + 1;
+  return state.daysPlayed;
+}
+
+export function streakBonus(state) {
+  const days = state.daysPlayed || 0;
+  if (days >= 20) return 50;
+  if (days >= 10) return 25;
+  if (days >= 5) return 10;
+  return 0;
+}
+
+export function claimStreakBonus(state) {
+  const bonus = streakBonus(state);
+  if (bonus <= 0) return 0;
+  if (state.streakBonusClaimed) return 0;
+  state.streakBonusClaimed = true;
+  state.coins = (state.coins || 0) + bonus;
+  if (!state.toasts) state.toasts = [];
+  state.toasts.push({ text: 'Gardening streak bonus: +' + bonus + ' coins!', ttl: 300 });
+  return bonus;
+}
+
+export function resetAchievements(achievementState) {
+  achievementState.unlocked = [];
+  achievementState.totalBonusEarned = 0;
+  return achievementState;
+}
