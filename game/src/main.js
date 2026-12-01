@@ -5,13 +5,15 @@
 // ?seed=N fixes the weather and order pattern. ?shot=start|play|harvest|end
 // (with &seed=N) stages that scene instead of running the loop, paints it twice
 // and sets window.__shotReady for a screenshot.
-import { BEST_KEY, GOAL_COINS, STEP } from './config.js';
+import { BEST_KEY, CROPS, GOAL_COINS, STEP } from './config.js';
 import { createRandom } from './random.js';
-import { createWorld, EVENT_OVER } from './world.js';
+import { createWorld, EVENT_OVER, seasonOf } from './world.js';
 import { ACTION_CONFIRM, ACTION_END_DAY, ACTION_MUTE, ACTION_PAUSE, ACTION_SELL, createInput } from './input.js';
 import { createAudio } from './audio.js';
 import { createRenderer, hitTest, SCREEN_OVER, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
 import { stageShot } from './shots.js';
+import { festivalForDay, startFestival, endFestival, updateFestivalEffects, drawFestivalEffects, festivalStatusLine } from './festival.js';
+import { newAchievementState, checkAchievements, recordHarvest, recordWeedPulled, recordRainWatered, recordCompostUsed } from './achievements.js';
 
 const MAX_FRAME = 0.25;
 
@@ -23,6 +25,44 @@ const seed = Number.isInteger(seedParam) ? seedParam : Math.floor(Math.random() 
 const canvas = document.getElementById('game');
 const status = document.getElementById('status');
 const world = createWorld(createRandom(seed));
+const festivalCtx = canvas.getContext('2d');
+const achievementState = newAchievementState();
+const harvestedCropNames = new Set();
+
+function syncAchievementStats() {
+  const state = world.state;
+  state.totalHarvested = state.harvested;
+  state.weedsPulled = state.weedsCleared;
+  state.cropsHarvested = [...harvestedCropNames];
+  let planted = 0;
+  for (const plot of state.plots) if (plot.crop !== -1) planted += 1;
+  state.bedsPlanted = planted;
+}
+
+function afterDayEnds() {
+  const state = world.state;
+  const season = seasonOf(state.day);
+  const festival = festivalForDay(season.name, state.day);
+  let festivalStarted = false;
+  if (festival && !state.activeFestival) {
+    startFestival(state, festival);
+    state.message = festival.greeting + ' ' + festivalStatusLine(state);
+    announce(state.message);
+    festivalStarted = true;
+  } else if (!festival && state.activeFestival) {
+    endFestival(state);
+  }
+  if (state.weather === 2) {
+    let watered = 0;
+    for (const plot of state.plots) if (plot.crop !== -1) watered += 1;
+    if (watered > 0) recordRainWatered(state, watered);
+  }
+  syncAchievementStats();
+  const unlocked = checkAchievements(state, achievementState);
+  if (unlocked.length > 0 && !festivalStarted) {
+    announce('Achievement unlocked: ' + unlocked[0].name + ' (+' + unlocked[0].bonus + ' coins)!');
+  }
+}
 const renderer = createRenderer(canvas);
 const audio = createAudio();
 
@@ -79,6 +119,8 @@ function runGame() {
     audio.unlock();
     if (target.type === 'plot') {
       const before = world.state.message;
+      const plotBefore = world.state.plots[target.index];
+      const cropBefore = plotBefore ? plotBefore.crop : -1;
       world.applyTool(target.index);
       if (world.state.message !== before) {
         if (world.state.lastAction === 'plant') audio.plant();
@@ -86,6 +128,21 @@ function runGame() {
         else if (world.state.lastAction === 'water') audio.water();
         else if (world.state.lastAction === 'harvest') audio.harvest();
         else audio.error();
+        if (world.state.message.startsWith('Harvested ') && cropBefore >= 0) {
+          const cropName = CROPS[cropBefore].name;
+          harvestedCropNames.add(cropName);
+          recordHarvest(world.state, cropName);
+          syncAchievementStats();
+          checkAchievements(world.state, achievementState);
+        } else if (world.state.message === 'Cleared.') {
+          recordWeedPulled(world.state);
+          syncAchievementStats();
+          checkAchievements(world.state, achievementState);
+        } else if (world.state.message.startsWith('Composted ')) {
+          recordCompostUsed(world.state);
+          syncAchievementStats();
+          checkAchievements(world.state, achievementState);
+        }
         announce(world.state.message);
       }
     } else if (target.type === 'seed') {
@@ -105,6 +162,7 @@ function runGame() {
       audio.day();
       if (events & EVENT_OVER) endGame();
       announce(world.state.message);
+      afterDayEnds();
     } else if (target.type === 'sell') {
       if (world.sellBasket() > 0) audio.coin(); else audio.error();
       announce(world.state.message);
@@ -123,6 +181,7 @@ function runGame() {
         audio.day();
         if (events & EVENT_OVER) endGame();
         announce(world.state.message);
+        afterDayEnds();
       } else if (actions & ACTION_SELL) {
         if (world.sellBasket() > 0) audio.coin(); else audio.error();
         announce(world.state.message);
@@ -146,6 +205,8 @@ function runGame() {
       input.takeClicks();
     }
     renderer.draw(world.state, screen, best, input.mouse());
+    updateFestivalEffects(world.state);
+    drawFestivalEffects(festivalCtx, world.state);
   }
 
   document.addEventListener('visibilitychange', () => {
